@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>روبوت المعلومة الوطنية — عزّنا بطبعنا</title>
+<style>
+  body{font-family:system-ui,Segoe UI,Tahoma; background:#f5f7f9; margin:0}
+  header{background:#0a8f4a; color:#fff; padding:16px 20px}
+  header h1{margin:0; font-size:20px}
+  header small{opacity:.9}
+  .wrap{max-width:920px; margin:18px auto; padding:0 12px}
+  .card{background:#fff; border-radius:12px; box-shadow:0 4px 16px rgba(0,0,0,.06); padding:16px; margin-bottom:12px}
+  #log{height:340px; overflow:auto; padding:8px}
+  .msg{margin:10px 0; display:flex; gap:10px; align-items:flex-start}
+  .u .bubble{background:#e9f7ef}
+  .b .bubble{background:#eef2ff}
+  .bubble{padding:10px 12px; border-radius:12px; max-width:80%}
+  .who{font-size:12px; color:#666; margin-bottom:4px}
+  .row{display:flex; gap:8px}
+  input,button,select{font-size:16px}
+  input[type=text]{flex:1; padding:10px 12px; border:1px solid #ccc; border-radius:10px}
+  button{padding:10px 12px; border:0; border-radius:10px; cursor:pointer}
+  .primary{background:#0a8f4a; color:#fff}
+  .ghost{background:#fff; border:1px solid #0a8f4a; color:#0a8f4a}
+  .pill{display:inline-block; padding:6px 10px; border:1px solid #ddd; border-radius:999px; margin:4px 4px 0 0; cursor:pointer; font-size:14px}
+  .pill:hover{background:#fafafa}
+  .footer{font-size:12px; color:#777; text-align:center; margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>روبوت المعلومة الوطنية <small>— عزّنا بطبعنا 🇸🇦</small></h1>
+</header>
+
+<div class="wrap">
+
+  <div class="card" id="quick">
+    <div>أسئلة سريعة (اضغطي لإرسالها):</div>
+    <div id="pills"></div>
+  </div>
+
+  <div class="card">
+    <div id="log" aria-live="polite"></div>
+    <div class="row">
+      <input id="q" type="text" placeholder="اكتبي سؤالك هنا… مثل: ما هي ركائز رؤية 2030؟">
+      <button class="primary" id="ask">إرسال</button>
+      <button class="ghost" id="tts">🔊</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="clear" class="ghost">مسح المحادثة</button>
+      <button id="export" class="ghost">تصدير المشاركات (CSV)</button>
+    </div>
+  </div>
+
+  <div class="footer">يعمل محليًا دون إنترنت — يمكنك تعديل قاعدة المعلومات داخل الملف.</div>
+</div>
+
+<script>
+// قاعدة المعرفة (اختصري أو زيدي كما تشائين)
+const KB = [
+  {q:["ما معنى اليوم الوطني","تعريف اليوم الوطني"], a:"اليوم الوطني للمملكة يوافق 23 سبتمبر من كل عام، وهو ذكرى توحيد البلاد على يد الملك المؤسس عبدالعزيز بن عبدالرحمن آل سعود طيب الله ثراه."},
+  {q:["متى اليوم الوطني","تاريخ اليوم الوطني"], a:"يوافق اليوم الوطني السعودي يوم 23 سبتمبر من كل سنة ميلادية."},
+  {q:["شعار اليوم الوطني","شعار","عزنا بطبعنا"], a:"شعار هذا العام: «عزّنا بطبعنا»، ويركّز على الاعتزاز بالهوية والقيم السعودية الأصيلة."},
+  {q:["ألوان العلم","معنى العلم","الراية"], a:"العلم السعودي لونه أخضر مكتوب عليه الشهادة وسيف عربي دلالة على العزة والقوة، ولا يُنكس احترامًا للشهادة."},
+  {q:["رؤية 2030","ركائز رؤية 2030","محاور رؤية 2030"], a:"ترتكز رؤية 2030 على ثلاثة محاور: مجتمع حيوي، اقتصاد مزدهر، وطن طموح."},
+  {q:["مؤسس المملكة","من وحد المملكة"], a:"الملك عبدالعزيز بن عبدالرحمن آل سعود هو مؤسس المملكة العربية السعودية."},
+  {q:["اللغة الرسمية","عملة السعودية"], a:"اللغة الرسمية: العربية. العملة: الريال السعودي (SAR)."},
+  {q:["الزي السعودي","الثوب","العباية","الشماغ"], a:"الزي السعودي يعكس الهوية الوطنية: الثوب والشماغ/الغترة للرجال، والعباية للنساء مع تنوع جميل في التصاميم حسب المناطق."},
+  {q:["مناطق المملكة","كم منطقة"], a:"تقسَّم المملكة إداريًا إلى 13 منطقة."},
+  {q:["إنجازات تقنية","التحول الرقمي","تقنية في السعودية"], a:"تشهد المملكة قفزة في التحوّل الرقمي وريادة الأعمال التقنية، مع مبادرات حكومية لدعم الابتكار والبنية التحتية الرقمية."}
+];
+
+// أسئلة جاهزة كأزرار
+const QUICK = [
+  "ما معنى اليوم الوطني؟",
+  "ما هي ركائز رؤية 2030؟",
+  "من هو مؤسس المملكة؟",
+  "ما ألوان ومعاني العلم السعودي؟",
+  "كم عدد مناطق المملكة؟"
+];
+
+const logEl = document.getElementById('log');
+const qEl = document.getElementById('q');
+const pillsEl = document.getElementById('pills');
+const btnAsk = document.getElementById('ask');
+const btnTTS = document.getElementById('tts');
+const btnClear = document.getElementById('clear');
+const btnExport = document.getElementById('export');
+
+QUICK.forEach(t=>{
+  const b=document.createElement('span'); b.className='pill'; b.textContent=t;
+  b.onclick=()=>{ qEl.value=t; ask(); };
+  pillsEl.appendChild(b);
+});
+
+// بحث تقريبي بسيط (تطابق كلمات رئيسية، مع درجة تشابه)
+function normalize(s){ return s.toLowerCase().replace(/[^\u0600-\u06FF\w\s]/g,'').trim(); }
+function score(query, entry){
+  const qq = normalize(query).split(/\s+/).filter(Boolean);
+  let best = 0;
+  for(const key of entry.q){
+    const kk = normalize(key).split(/\s+/);
+    let hit = 0;
+    for(const w of qq){ if(kk.includes(w)) hit++; }
+    best = Math.max(best, hit/Math.max(1,kk.length));
+  }
+  return best; // 0..1
+}
+
+function findAnswer(query){
+  let best = {s:-1, a:null};
+  for(const e of KB){
+    const s = score(query, e);
+    if(s > best.s){ best = {s, a:e.a}; }
+  }
+  return (best.s >= 0.3) ? best.a : null; // عتبة معقولة
+}
+
+function addMsg(who, text){
+  const row=document.createElement('div'); row.className='msg '+who;
+  const bubble=document.createElement('div'); bubble.className='bubble';
+  const whoEl=document.createElement('div'); whoEl.className='who'; whoEl.textContent=(who==='u'?'أنتِ':'الروبوت');
+  const txt=document.createElement('div'); txt.textContent=text;
+  bubble.appendChild(whoEl); bubble.appendChild(txt); row.appendChild(bubble); logEl.appendChild(row);
+  logEl.scrollTop=logEl.scrollHeight;
+  saveLog();
+}
+
+function ask(){
+  const q=qEl.value.trim(); if(!q) return;
+  addMsg('u', q);
+  const a = findAnswer(q) || "سؤال جميل! لم أجد إجابة جاهزة. جرّبي صياغة أخرى أو اسألي عن: رؤية 2030، العلم السعودي، مؤسس المملكة…";
+  addMsg('b', a);
+  qEl.value='';
+}
+
+btnAsk.onclick = ask;
+qEl.addEventListener('keydown', e=>{ if(e.key==='Enter') ask(); });
+
+// تحويل النص إلى صوت (قد يتطلب السماح بالمايك/الصوت)
+btnTTS.onclick = ()=>{
+  const bubbles = [...document.querySelectorAll('.msg.b .bubble div:last-child')];
+  if(!bubbles.length) return;
+  const last = bubbles[bubbles.length-1].textContent;
+  if('speechSynthesis' in window){
+    const u = new SpeechSynthesisUtterance(last);
+    u.lang = 'ar-SA';
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }else{
+    alert('المتصفح لا يدعم تحويل النص إلى كلام.');
+  }
+};
+
+// حفظ وتصدير المشاركات
+function saveLog(){
+  const items=[...document.querySelectorAll('.msg')].map(r=>{
+    const who=r.classList.contains('u')?'user':'bot';
+    const text=r.querySelector('.bubble div:last-child').textContent;
+    return {who,text,ts:Date.now()};
+  });
+  localStorage.setItem('national-bot-log', JSON.stringify(items));
+}
+function loadLog(){
+  const raw=localStorage.getItem('national-bot-log'); if(!raw) return;
+  try{
+    const items=JSON.parse(raw);
+    for(const it of items){ addMsg(it.who==='user'?'u':'b', it.text); }
+  }catch(e){}
+}
+btnClear.onclick=()=>{ localStorage.removeItem('national-bot-log'); logEl.innerHTML=''; };
+btnExport.onclick=()=>{
+  const raw=localStorage.getItem('national-bot-log')||'[]';
+  const items=JSON.parse(raw);
+  const rows=[["type","text","timestamp"]];
+  items.forEach(it=>rows.push([it.who,it.text,new Date(it.ts).toLocaleString('ar-SA')]));
+  const csv=rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download='national-bot-log.csv'; a.click();
+};
+loadLog();
+</script>
+</body>
+</html>
